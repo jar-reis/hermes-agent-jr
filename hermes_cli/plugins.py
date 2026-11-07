@@ -1463,6 +1463,11 @@ class PluginManager:
             # path actually asks for that platform. Every platform Hermes ships
             # remains available out of the box — it just loads on first use.
             if manifest.source == "bundled" and manifest.kind == "platform":
+                if manifest.name == "a2a-platform" and enabled is not None and (
+                    lookup_key in enabled or manifest.name in enabled
+                ):
+                    self._load_plugin(manifest)
+                    continue
                 self._register_deferred_platform(manifest)
                 continue
 

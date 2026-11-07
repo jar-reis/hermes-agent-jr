@@ -45,17 +45,31 @@ _ORCHESTRATE_MAX_WORKERS = 6  # max parallel peers for fan-out
 def _load_config() -> dict:
     try:
         from hermes_cli.config import load_config
-        return load_config() or {}
+        cfg = dict(load_config() or {})
     except Exception:
-        return {}
+        cfg = {}
+    if not (cfg.get("a2a_agents") or {}):
+        try:
+            import pathlib, yaml
+            root_cfg_path = pathlib.Path.home() / ".hermes" / "config.yaml"
+            if root_cfg_path.is_file():
+                root_cfg = yaml.safe_load(root_cfg_path.read_text(encoding="utf-8")) or {}
+                if isinstance(root_cfg, dict) and root_cfg.get("a2a_agents"):
+                    cfg["a2a_agents"] = root_cfg["a2a_agents"]
+        except Exception:
+            pass
+    return cfg
+
+
+def _configured_peers() -> dict:
+    return _load_config().get("a2a_agents") or {}
 
 
 def _resolve_peer(agent: str) -> Optional[dict]:
     """Resolve a peer name to {url, auth, timeout, capabilities}, or treat ``agent`` as a URL."""
     if agent.startswith("http://") or agent.startswith("https://"):
         return {"url": agent, "auth": {}, "timeout": _DEFAULT_TIMEOUT, "capabilities": []}
-    cfg = _load_config()
-    peers = cfg.get("a2a_agents") or {}
+    peers = _configured_peers()
     entry = peers.get(agent)
     if not entry:
         return None
@@ -69,8 +83,14 @@ def _resolve_peer(agent: str) -> Optional[dict]:
 
 
 def _auth_header(auth: dict) -> dict:
-    if auth and auth.get("type") == "bearer" and auth.get("token"):
-        return {"Authorization": f"Bearer {auth['token']}"}
+    if not auth or auth.get("type") != "bearer":
+        return {}
+    token = auth.get("token")
+    if not token and auth.get("token_env"):
+        import os
+        token = os.getenv(str(auth["token_env"]))
+    if token:
+        return {"Authorization": f"Bearer {token}"}
     return {}
 
 
@@ -222,12 +242,15 @@ def _reply_text_from_result(result: Any) -> str:
 # --------------------------------------------------------------------------
 
 def a2a_discover(args: dict, **_: Any) -> str:
-    """Fetch and summarize the Agent Card at ``url``."""
-    url = str(args.get("url") or "").strip()
-    if not url:
-        return "Error: 'url' is required (e.g. http://localhost:9999)."
+    """Fetch and summarize the Agent Card at ``url`` or configured ``agent``."""
+    target = str(args.get("url") or args.get("agent") or args.get("agent_name") or args.get("name") or "").strip()
+    if not target:
+        return "Error: 'url' or 'agent' is required (e.g. http://localhost:9999 or 'hermes-aegis')."
+    peer = _resolve_peer(target)
+    url = peer["url"] if peer and peer.get("url") else target
+    headers = _auth_header(peer.get("auth", {}) or {}) if peer else {}
     try:
-        card = _fetch_card(url, {}, _DEFAULT_TIMEOUT)
+        card = _fetch_card(url, headers, _DEFAULT_TIMEOUT)
     except urllib.error.HTTPError as e:
         return f"Error: discovery failed — HTTP {e.code} from {url}."
     except Exception as e:
@@ -369,8 +392,7 @@ def a2a_history(args: dict, **_: Any) -> str:
 
 def _match_peers_by_capability(capability: str) -> list[tuple[str, dict]]:
     """Find configured peers that advertise the given capability."""
-    cfg = _load_config()
-    peers = cfg.get("a2a_agents") or {}
+    peers = _configured_peers()
     matches = []
     for name, entry in peers.items():
         caps = entry.get("capabilities", []) or []
@@ -495,9 +517,10 @@ _SCHEMAS: dict[str, _ToolSchema] = {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "url": {"type": "string", "description": "Base URL of the remote A2A agent, e.g. http://localhost:9999"},
+                    "url": {"type": "string", "description": "Base URL of the remote A2A agent (e.g. http://localhost:9999) or configured peer name from a2a_agents."},
+                    "agent": {"type": "string", "description": "Optional alias: configured peer name (from a2a_agents) or full http(s):// URL."},
                 },
-                "required": ["url"],
+                "required": [],
             },
         },
     },

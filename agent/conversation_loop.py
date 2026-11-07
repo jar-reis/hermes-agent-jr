@@ -4302,8 +4302,8 @@ def run_conversation(
                         force=True,
                     )
                     agent._vprint(
-                        f"{agent.log_prefix}   💡 Run /compress to compact manually, /new to start fresh, "
-                        f"switch to a larger-context model, or reduce attachments.",
+                        f"{agent.log_prefix}   💡 Start a fresh session with /new and emit an OR-SCRUB-01 Step 4 handoff "
+                        f"(compaction disabled per C-9 / 66K context rule), or reduce attachments.",
                         force=True,
                     )
                     logger.error(
@@ -4313,8 +4313,8 @@ def run_conversation(
                     agent._persist_session(messages, conversation_history)
                     _final_response = (
                         "Context overflow and auto-compaction is disabled "
-                        "(compression.enabled: false). Run /compress to compact manually, "
-                        "/new to start fresh, or switch to a larger-context model."
+                        "(compression.enabled: false). Start a fresh session with /new and emit an "
+                        "OR-SCRUB-01 Step 4 handoff (do not /compact per C-9)."
                     )
                     return {
                         "final_response": _final_response,
