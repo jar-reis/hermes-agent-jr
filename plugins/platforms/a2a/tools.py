@@ -89,6 +89,9 @@ def _auth_header(auth: dict) -> dict:
     if not token and auth.get("token_env"):
         import os
         token = os.getenv(str(auth["token_env"]))
+    if token and isinstance(token, str) and token.startswith("${") and token.endswith("}"):
+        import os
+        token = os.getenv(token[2:-1], token)
     if token:
         return {"Authorization": f"Bearer {token}"}
     return {}

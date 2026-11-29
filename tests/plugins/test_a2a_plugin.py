@@ -594,6 +594,16 @@ class TestRegistryDispatchConvention:
         assert captured.get("sent") is True
         assert "PONG" in out
 
+    def test_auth_header_expands_env_var(self, monkeypatch):
+        monkeypatch.setenv("TEST_A2A_SECRET", "super-secret-token-xyz")
+        res = tools._auth_header({"type": "bearer", "token": "${TEST_A2A_SECRET}"})
+        assert res == {"Authorization": "Bearer super-secret-token-xyz"}
+
+    def test_auth_header_with_token_env(self, monkeypatch):
+        monkeypatch.setenv("A2A_PEER_TOKEN", "env-token-12345")
+        res = tools._auth_header({"type": "bearer", "token_env": "A2A_PEER_TOKEN"})
+        assert res == {"Authorization": "Bearer env-token-12345"}
+
 
 # --------------------------------------------------------------------------
 # A2A reply capture (send() + on_processing_complete)
