@@ -623,7 +623,12 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         if verdict.action == "load_now":
             self._load_plugin(manifest)
         elif verdict.action == "defer":
-            self._register_deferred_platform(manifest)
+            if manifest.name == "a2a-platform" and enabled is not None and (
+                manifest_key(manifest) in enabled or manifest.name in enabled
+            ):
+                self._load_plugin(manifest)
+            else:
+                self._register_deferred_platform(manifest)
         else:
             self._plugins[manifest_key(manifest)] = LoadedPlugin(
                 manifest=manifest, enabled=verdict.enabled, error=verdict.error)

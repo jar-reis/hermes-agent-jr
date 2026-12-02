@@ -25,7 +25,20 @@ _ORCHESTRATE_MAX_WORKERS = 6  # max parallel peers for fan-out
 def _load_config() -> dict:
     """Read-only view of config.yaml; peers are only read, never mutated (cache-safe)."""
     from hermes_cli.config import load_config_readonly
-    return load_config_readonly() or {}
+    cfg = dict(load_config_readonly() or {})
+    if not (cfg.get("a2a_agents") or {}):
+        try:
+            import yaml
+
+            from hermes_constants import get_hermes_home
+            root_cfg_path = get_hermes_home() / "config.yaml"
+            if root_cfg_path.is_file():
+                root_cfg = yaml.safe_load(root_cfg_path.read_text(encoding="utf-8")) or {}
+                if isinstance(root_cfg, dict) and root_cfg.get("a2a_agents"):
+                    cfg["a2a_agents"] = root_cfg["a2a_agents"]
+        except Exception:
+            pass
+    return cfg
 
 
 def _configured_peers() -> dict:
@@ -46,7 +59,12 @@ def _resolve_peer(agent: str) -> Optional[dict]:
 
 
 def _auth_header(auth: dict) -> dict:
-    return {"Authorization": f"Bearer {auth['token']}"} if auth and auth.get("type") == "bearer" and auth.get("token") else {}
+    if not auth or auth.get("type") != "bearer":
+        return {}
+    token = auth.get("token")
+    if not token and auth.get("token_env"):
+        token = _get_scoped_secret(str(auth["token_env"]))
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def _http_json(url: str, headers: dict, timeout: int, method: str, data: Optional[bytes] = None) -> dict:
